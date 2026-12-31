@@ -1,0 +1,28 @@
+#!/bin/zsh
+# Tests, then builds "Quick Write Hands-Free.app" next to this script.
+set -e
+cd "${0:A:h}"
+T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+A="Quick Write Hands-Free.app"
+swiftc Latch.swift test/main.swift -o "$T/test" & t=$!
+swiftc -O Latch.swift main.swift -o "$T/app" & b=$!
+wait $t; wait $b
+"$T/test"
+mkdir -p "$A/Contents/MacOS" "$A/Contents/Resources"
+cp AppIcon.icns "$A/Contents/Resources/"   # made by icon.swift
+cp "$T/app" "$A/Contents/MacOS/QuickWriteHandsFree"
+cat > "$A/Contents/Info.plist" <<'P'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>local.quick-write-handsfree</string>
+<key>CFBundleName</key><string>Quick Write Hands-Free</string>
+<key>CFBundleExecutable</key><string>QuickWriteHandsFree</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleVersion</key><string>1</string>
+<key>CFBundleIconFile</key><string>AppIcon</string>
+<key>LSUIElement</key><true/>
+</dict></plist>
+P
+codesign --force --sign - "$A"
+echo "built $PWD/$A"
