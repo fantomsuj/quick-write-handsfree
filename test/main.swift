@@ -79,6 +79,11 @@ out = run(300) { _, _ in false }
 check("gives up if it never starts", out.last?.1 == .giveUp)
 out = run(300) { t, held in held && t.truncatingRemainder(dividingBy: 2) < 1 }
 check("gives up if it keeps stopping at once", out.last?.1 == .giveUp)
+
+var p = Pieces()
+p.add("First bit. "); p.add(nil); p.add("  \n"); p.add(" Second bit.")
+check("pieces join with single spaces", p.joined == "First bit. Second bit.")
+check("taking empties the collection", p.take() == "First bit. Second bit." && p.isEmpty)
 print(failed == 0 ? "all passed" : "\(failed) failed")
 import Foundation
 exit(failed == 0 ? 0 : 1)

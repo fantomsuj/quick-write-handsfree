@@ -6,7 +6,7 @@ let claudeID = "com.anthropic.claudefordesktop"
 // For testing: defaults write local.quick-write-handsfree stretchSeconds 15
 let stretchSeconds = UserDefaults.standard.double(forKey: "stretchSeconds")
 let stretch = stretchSeconds > 0 ? min(stretchSeconds, 110) : 110
-let fnKey: Int64 = 63, spaceKey: Int64 = 49, escKey: Int64 = 53
+let fnKey: Int64 = 63, spaceKey: Int64 = 49, escKey: Int64 = 53, vKey: CGKeyCode = 9
 let ownEvent: Int64 = 0x51574846  // marks the events this app sends
 
 final class App: NSObject, NSApplicationDelegate {
@@ -14,6 +14,14 @@ final class App: NSObject, NSApplicationDelegate {
     var tap: CFMachPort?
     var relay: Relay?
     var ticker: Timer?
+    var holder: Timer?
+    var mouseTap: CFMachPort?
+
+    // Text collected while locked. Delivered with the last stretch, or on its own if that one has no text.
+    var pieces = Pieces()
+    var deliverBy: Double?
+    var clipboardCount = 0
+    var micOffAt = 0.0, collectedAt = 0.0, userCopiedAt = 0.0
     let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
 
     func applicationDidFinishLaunching(_ n: Notification) {
@@ -45,6 +53,19 @@ final class App: NSObject, NSApplicationDelegate {
                                 callback: { _, type, event, _ in app.handle(type, event) }, userInfo: nil)
         guard let tap else { return false }
         CFRunLoopAddSource(CFRunLoopGetMain(), CFMachPortCreateRunLoopSource(nil, tap, 0), .commonModes)
+        // Off until dictation is locked, so the mouse is untouched the rest of the time.
+        let mouse: [CGEventType] = [.mouseMoved, .leftMouseDown, .leftMouseUp, .leftMouseDragged, .rightMouseDown, .rightMouseUp,
+                                    .rightMouseDragged, .otherMouseDown, .otherMouseUp, .otherMouseDragged, .scrollWheel]
+        mouseTap = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap,
+                                     eventsOfInterest: mouse.reduce(0) { $0 | (1 << CGEventMask($1.rawValue)) },
+                                     callback: { _, _, event, _ in
+                                         if app.relay?.wantsFn == true { event.flags.insert(.maskSecondaryFn) }
+                                         return Unmanaged.passUnretained(event)
+                                     }, userInfo: nil)
+        if let mouseTap {
+            CFRunLoopAddSource(CFRunLoopGetMain(), CFMachPortCreateRunLoopSource(nil, mouseTap, 0), .commonModes)
+            CGEvent.tapEnable(tap: mouseTap, enable: false)
+        }
         icon(.ready)
         log("listening")
         return true
@@ -58,6 +79,11 @@ final class App: NSObject, NSApplicationDelegate {
             return pass
         }
         if e.getIntegerValueField(.eventSourceUserData) == ownEvent { return pass }
+
+        if type == .keyDown && e.flags.contains(.maskCommand) {
+            if isFromClaude(e) { return paste(e) }
+            if [7, 8].contains(e.getIntegerValueField(.keyboardEventKeycode)) { userCopiedAt = now }   // X and C
+        }
 
         let key = e.getIntegerValueField(.keyboardEventKeycode)
         let was = latch.latched
@@ -107,20 +133,98 @@ final class App: NSObject, NSApplicationDelegate {
 
     func changed(_ what: String) {
         ticker?.invalidate()
-        ticker = nil
+        holder?.invalidate()
         relay = nil
+        deliverBy = nil
         if latch.latched {
             relay = Relay(at: now, stretch: stretch)
-            let t = Timer(timeInterval: 0.1, repeats: true) { _ in self.tick() }
-            RunLoop.main.add(t, forMode: .common)   // keeps running while the menu is open
-            ticker = t
+            clipboardCount = NSPasteboard.general.changeCount
+            micOffAt = 0
+            holder = repeating(0.01) { self.keepFnHeld() }
+        } else if !pieces.isEmpty {
+            if what == "finished" { deliverBy = now + 5 } else { saveToClipboard() }
         }
+        if latch.latched || deliverBy != nil { ticker = repeating(0.1) { self.tick() } }
+        if let mouseTap { CGEvent.tapEnable(tap: mouseTap, enable: latch.latched) }
         icon(latch.latched ? .listening : .ready)
         log(what)
     }
 
+    func repeating(_ interval: Double, _ block: @escaping () -> Void) -> Timer {
+        let t = Timer(timeInterval: interval, repeats: true) { _ in block() }
+        RunLoop.main.add(t, forMode: .common)   // keeps running while the menu is open
+        return t
+    }
+
+    /// Quick write checks four times a second whether Fn still looks held, and every key press resets that.
+    /// A scroll of zero distance carrying the Fn flag sets it again without doing anything else.
+    func keepFnHeld() {
+        guard relay?.wantsFn == true, !CGEventSource.flagsState(.combinedSessionState).contains(.maskSecondaryFn),
+              let e = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: 0, wheel2: 0, wheel3: 0)
+        else { return }
+        e.flags = .maskSecondaryFn
+        e.setIntegerValueField(.eventSourceUserData, value: ownEvent)
+        e.post(tap: .cgSessionEventTap)
+    }
+
+    func isFromClaude(_ e: CGEvent) -> Bool {
+        let pid = pid_t(e.getIntegerValueField(.eventSourceUnixProcessID))
+        return pid > 0 && NSRunningApplication(processIdentifier: pid)?.bundleIdentifier == claudeID
+    }
+
+    /// Quick write is pasting a stretch. Hold it back while locked; add what was held back once finished.
+    func paste(_ e: CGEvent) -> Unmanaged<CGEvent>? {
+        guard latch.latched || !pieces.isEmpty else { return Unmanaged.passUnretained(e) }
+        pieces.add(NSPasteboard.general.string(forType: .string))
+        collectedAt = now
+        if latch.latched { log("collected"); return nil }
+        saveToClipboard()
+        deliverBy = nil
+        log("delivered")
+        return Unmanaged.passUnretained(e)
+    }
+
+    /// With no text field active, quick write copies a stretch instead of pasting it.
+    func collectCopied() {
+        let board = NSPasteboard.general
+        guard board.changeCount != clipboardCount else { return }
+        clipboardCount = board.changeCount
+        let types = board.types?.map(\.rawValue) ?? []
+        guard now - micOffAt < 3, now - collectedAt > 3, now - userCopiedAt > 1,
+              !types.contains("org.nspasteboard.TransientType"), !types.contains("org.nspasteboard.ConcealedType") else { return }
+        pieces.add(board.string(forType: .string))
+        collectedAt = now
+        log("collected a copy")
+        if deliverBy != nil { saveToClipboard(); deliverBy = nil }
+    }
+
+    func saveToClipboard() {
+        guard !pieces.isEmpty else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(pieces.take(), forType: .string)
+        clipboardCount = NSPasteboard.general.changeCount
+    }
+
+    func sendPaste() {
+        for down in [true, false] {
+            guard let e = CGEvent(keyboardEventSource: nil, virtualKey: vKey, keyDown: down) else { return }
+            e.flags = .maskCommand
+            e.setIntegerValueField(.eventSourceUserData, value: ownEvent)
+            e.post(tap: .cgSessionEventTap)
+        }
+    }
+
     func tick() {
-        switch relay?.tick(now, micOn: isRecording(bundlePrefix: claudeID)) {
+        let micOn = isRecording(bundlePrefix: claudeID)
+        if !micOn { micOffAt = now }
+        collectCopied()
+        if !latch.latched {
+            // The last stretch had no text of its own, so deliver what was held back.
+            if let by = deliverBy, now >= by { deliverBy = nil; saveToClipboard(); sendPaste(); log("delivered late") }
+            if deliverBy == nil { ticker?.invalidate() }
+            return
+        }
+        switch relay?.tick(now, micOn: micOn) {
         case .release: log("restarting"); sendFn(down: false)
         case .press: sendFn(down: true)
         case .giveUp: end("quick write would not restart"); NSSound.beep()

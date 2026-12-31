@@ -40,16 +40,18 @@ If Fn opens the emoji picker, set **System Settings > Keyboard > Press 🌐 key 
 
 When you lock dictation, the app holds back the Fn key's release, so quick write thinks you're still holding it. Your next Fn press lets a release through, and quick write types your text.
 
-Quick write stops by itself after two minutes. To keep going, the app finishes the current stretch at 1:50 and starts a new one. It checks whether Claude is using the microphone to know when to restart, and also restarts if quick write stops early.
+Quick write stops by itself after two minutes. To keep going, the app finishes the current stretch at 1:50 and starts a new one. It checks whether Claude is using the microphone to know when to restart, and also restarts if quick write stops early. It holds back each stretch's paste and pastes everything together at the end.
+
+Typing and mouse movement make macOS forget that Fn is held, so while dictation is locked the app keeps setting that state again.
 
 ## Good to know
 
-- **Long dictation arrives in pieces:** each stretch goes wherever your cursor is when it ends, about every 1:50. If you're typing in another app then, it can land there.
-- **No text field:** quick write copies the words to the clipboard instead. The next stretch can replace them, so keep a text field active for long dictation.
+- **Long dictation arrives as one text:** it's pasted wherever your cursor is when you press Fn, and also stays on your clipboard. If you cancel, or the screen locks, the stretches already finished are left on the clipboard.
+- **Exceptions:** quick write types straight into some apps instead of pasting. The app can't hold that text back, so there it arrives a stretch at a time.
 - **Restart gap:** you can lose a word or two during a restart.
 - **It keeps listening:** the menu bar icon shows a waveform while dictation is on. Audio goes to Claude the whole time, as with any quick write dictation.
 - **Esc:** while locked, a plain Esc goes only to the app in front, so it may not close system overlays such as Spotlight.
-- **Privacy:** the app needs to see key presses to work. It makes no network requests and never records keys. It logs only its own status, such as when dictation locks and unlocks, to `~/Library/Logs/quick-write-handsfree.log`.
+- **Privacy:** the app needs to see key presses to work. It makes no network requests and never records keys. During long dictation it reads your dictated text from the clipboard to join it up, and keeps it only in memory. It logs only its own status, such as when dictation locks and unlocks, to `~/Library/Logs/quick-write-handsfree.log`.
 - **Rebuilding:** macOS ties the Accessibility permission to the exact build. After a rebuild, run `tccutil reset Accessibility local.quick-write-handsfree`, reopen the app, and allow it again. To avoid that, build with your own signing certificate: `SIGN_ID="Apple Development" ./build.sh`.
 - **Other keys:** only Fn is supported for now.
 

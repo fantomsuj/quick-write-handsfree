@@ -20,6 +20,9 @@ struct Relay {
 
     init(at t: Double, stretch: Double) { since = t; micSeenAt = t; self.stretch = stretch }
 
+    /// Whether quick write should currently think Fn is down.
+    var wantsFn: Bool { phase == .starting || phase == .listening }
+
     mutating func tick(_ t: Double, micOn: Bool) -> Action {
         if micOn { micSeenAt = t }
         switch phase {
