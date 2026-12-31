@@ -1,3 +1,5 @@
+import Foundation
+
 var failed = 0
 func check(_ n: String, _ ok: Bool) { print(ok ? "ok  " : "FAIL", n); if !ok { failed += 1 } }
 func fresh() -> Latch { Latch() }
@@ -140,6 +142,9 @@ check("status: a stretch being ended is not listening", with { $0.locked = true;
 check("status: held-back text shows as finishing", with { $0.delivering = true } == .finishing)
 check("status: a problem is shown until locked again", with { $0.problem = "x" } == .stopped("x")
       && with { $0.problem = "x"; $0.locked = true } == .starting)
+check("status: a setup problem replaces ready", with { $0.setup = "x" } == .notSetUp("x"))
+check("status: a setup problem doesn't hide what's happening", with { $0.setup = "x"; $0.locked = true } == .starting
+      && with { $0.setup = "x"; $0.problem = "y" } == .stopped("y") && with { $0.setup = "x"; $0.claudeOpen = false } == .claudeClosed)
 var honest = true
 for bits in 0..<128 {
     func b(_ i: Int) -> Bool { bits & (1 << i) != 0 }
@@ -156,6 +161,13 @@ s.tick(1, listening: false); s.tick(3, listening: true); s.tick(4, listening: fa
 check("session: counts only time the microphone was on", s.listened == 2 && s.heard)
 check("session: normal endings aren't problems", s.problem(.finished, at: 5) == nil && s.problem(.cancelled, at: 5) == nil && s.problem(.quit, at: 5) == nil)
 check("session: other endings say why", s.problem(.claudeQuit, at: 5) == "Claude quit" && s.problem(.gaveUp, at: 5) == "quick write kept stopping")
+check("session: sleep says why", s.problem(.slept, at: 5) == "the Mac went to sleep")
+
+func setup(_ json: String) -> String? { Setup.problem(in: Data(json.utf8)) }
+check("setup: Fn is right", setup(#"{"preferences":{"sableOtterEnabled":true,"sableOtterDictateHold":"fn"}}"#) == nil)
+check("setup: another key is a problem", setup(#"{"preferences":{"sableOtterEnabled":true,"sableOtterDictateHold":"right-command"}}"#)?.contains("Fn") == true)
+check("setup: no saved key means Right Command", setup(#"{"preferences":{"sableOtterEnabled":true}}"#)?.contains("Fn") == true)
+check("setup: turned off is a problem", setup(#"{"preferences":{"sableOtterEnabled":false,"sableOtterDictateHold":"fn"}}"#)?.contains("Dictate anywhere") == true)
+check("setup: no warning when unsure", setup("{}") == nil && setup("not json") == nil && setup(#"{"preferences":{"sableOtterDictateHold":5}}"#) == nil)
 print(failed == 0 ? "all passed" : "\(failed) failed")
-import Foundation
 exit(failed == 0 ? 0 : 1)

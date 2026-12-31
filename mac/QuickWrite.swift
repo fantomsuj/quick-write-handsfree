@@ -18,6 +18,13 @@ enum QuickWrite {
         NSRunningApplication.runningApplications(withBundleIdentifier: claudeID).contains { !$0.isTerminated }
     }
 
+    /// What to fix in Claude's settings, if anything. Claude's file also holds unrelated settings; those are ignored.
+    static var setupProblem: String? {
+        let file = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Application Support/Claude/claude_desktop_config.json")
+        return (try? Data(contentsOf: file)).flatMap(Setup.problem)
+    }
+
     /// The only sign that quick write is listening. Claude using the microphone for something else looks the same.
     static var micOn: Bool { isRecording(bundlePrefix: claudeID) }
 

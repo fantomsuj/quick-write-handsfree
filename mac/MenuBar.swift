@@ -5,6 +5,7 @@ final class MenuBar: NSObject, NSMenuDelegate {
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private let line = NSMenuItem(title: "", action: nil, keyEquivalent: "")
     var onClose = {}
+    var onOption = {}
 
     override init() {
         super.init()
@@ -14,6 +15,14 @@ final class MenuBar: NSObject, NSMenuDelegate {
         menu.addItem(.separator())
         for s in ["Double-tap Fn, or hold Fn and press Space, to lock", "Press Fn once to finish, Fn+Esc to cancel"] {
             menu.addItem(withTitle: s, action: nil, keyEquivalent: "")
+        }
+        menu.addItem(.separator())
+        for option in Option.allCases {
+            let choice = NSMenuItem(title: option.title, action: #selector(toggle), keyEquivalent: "")
+            choice.target = self
+            choice.representedObject = option
+            choice.state = option.isOn ? .on : .off
+            menu.addItem(choice)
         }
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quit", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
@@ -26,6 +35,13 @@ final class MenuBar: NSObject, NSMenuDelegate {
         item.button?.appearsDisabled = status == .claudeClosed
         item.button?.toolTip = status.text
         item.button?.setAccessibilityLabel("Quick write hands-free. \(status.text)")
+    }
+
+    @objc private func toggle(_ choice: NSMenuItem) {
+        guard let option = choice.representedObject as? Option else { return }
+        option.isOn.toggle()
+        choice.state = option.isOn ? .on : .off
+        onOption()
     }
 
     func menuDidClose(_ menu: NSMenu) { onClose() }

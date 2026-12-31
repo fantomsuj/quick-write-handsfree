@@ -14,7 +14,7 @@ for a in ${=ARCHS:-$(uname -m)}; do
 done
 wait $t; for b in $builds; do wait $b; done
 lipo -create "$T"/app-* -output "$T/app"
-"$T/test"
+[[ -n "$SKIP_TESTS" ]] || "$T/test"   # GitHub always runs them
 mkdir -p "$A/Contents/MacOS" "$A/Contents/Resources"
 cp icon/AppIcon.icns "$A/Contents/Resources/"   # made by icon/make.sh
 cp "$T/app" "$A/Contents/MacOS/QuickWriteHandsFree"
