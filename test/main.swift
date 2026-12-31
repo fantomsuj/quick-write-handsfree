@@ -45,6 +45,40 @@ check("cancel while Fn held: real release will do", l.cancel() == false && l.fnU
 l = fresh(); _ = l.fnDown(0, canLatch: true); _ = l.spaceDown(canLatch: true, otherModifiers: false); _ = l.fnUp(1)
 check("cancel after release: needs a sent release", l.cancel() == true && !l.latched)
 check("cancel when idle does nothing", l.cancel() == false)
+
+l = fresh(); _ = l.fnDown(0, canLatch: true); _ = l.spaceDown(canLatch: true, otherModifiers: false); _ = l.spaceUp(); _ = l.fnUp(1)
+_ = l.fnDown(5, canLatch: true); l.otherKeyDown()
+check("Fn shortcut while locked keeps going", l.fnUp(5.1) == .swallow && l.latched)
+l.otherKeyDown()
+check("typing while locked keeps going", l.latched)
+_ = l.fnDown(9, canLatch: true)
+check("Fn alone still finishes after that", l.fnUp(9.1) == .pass && !l.latched)
+
+/// Runs the relay against a pretend quick write. `mic` gets the time and whether Fn looks held.
+func run(_ seconds: Double, mic: (Double, Bool) -> Bool) -> [(Double, Relay.Action)] {
+    var r = Relay(at: 0, stretch: 110), held = true, out: [(Double, Relay.Action)] = []
+    for i in 1...Int(seconds * 10) {
+        let t = Double(i) / 10, a = r.tick(t, micOn: mic(t, held))
+        if a == .release { held = false }
+        if a == .press { held = true }
+        if a != .none { out.append((t, a)) }
+        if a == .giveUp { break }
+    }
+    return out
+}
+var out = run(600) { _, held in held }
+check("ten minutes: restarts five times", out.filter { $0.1 == .press }.count == 5 && !out.contains { $0.1 == .giveUp })
+check("every release is followed by a press", zip(out, out.dropFirst()).allSatisfy { $0.1 != $1.1 })
+check("first restart comes before two minutes", out[0].0 < 115)
+check("gap is under a second", out[1].0 - out[0].0 < 1)
+out = run(60) { t, held in held && !(t > 20 && t < 21) }
+check("restarts if quick write stops by itself", out.map(\.1) == [.release, .press])
+out = run(60) { t, held in held && !(t > 20 && t < 20.3) }
+check("ignores a brief microphone blip", out.isEmpty)
+out = run(300) { _, _ in false }
+check("gives up if it never starts", out.last?.1 == .giveUp)
+out = run(300) { t, held in held && t.truncatingRemainder(dividingBy: 2) < 1 }
+check("gives up if it keeps stopping at once", out.last?.1 == .giveUp)
 print(failed == 0 ? "all passed" : "\(failed) failed")
 import Foundation
 exit(failed == 0 ? 0 : 1)

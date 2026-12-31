@@ -4,8 +4,8 @@ set -e
 cd "${0:A:h}"
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 A="Quick Write Hands-Free.app"
-swiftc Latch.swift test/main.swift -o "$T/test" & t=$!
-swiftc -O Latch.swift main.swift -o "$T/app" & b=$!
+swiftc Latch.swift Relay.swift test/main.swift -o "$T/test" & t=$!
+swiftc -O Latch.swift Relay.swift Mic.swift main.swift -o "$T/app" & b=$!
 wait $t; wait $b
 "$T/test"
 mkdir -p "$A/Contents/MacOS" "$A/Contents/Resources"

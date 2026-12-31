@@ -18,7 +18,7 @@ struct Latch {
 
     mutating func fnDown(_ t: Double, canLatch: Bool) -> Verdict {
         fnHeld = true
-        if latched { stopping = true; return .swallow }
+        if latched { stopping = true; chorded = false; return .swallow }
         secondPress = canLatch && tapEndedAt.map { t - $0 <= Self.tapGap } ?? false
         tapEndedAt = nil
         chorded = false
@@ -30,7 +30,8 @@ struct Latch {
         fnHeld = false
         if latched {
             // The first release after latching is hidden. The release that ends the stop press is let through.
-            guard stopping else { return .swallow }
+            // Fn used in a shortcut, such as Fn+Delete, doesn't stop anything.
+            guard stopping && !chorded else { stopping = false; return .swallow }
             unlatch()
             return .pass
         }

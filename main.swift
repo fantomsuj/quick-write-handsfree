@@ -2,19 +2,23 @@ import AppKit
 import ApplicationServices
 
 let claudeID = "com.anthropic.claudefordesktop"
-let maxSeconds = 115.0            // quick write itself stops at two minutes
+// Quick write itself stops at two minutes, so dictation is restarted before that.
+// For testing: defaults write local.quick-write-handsfree stretchSeconds 15
+let stretchSeconds = UserDefaults.standard.double(forKey: "stretchSeconds")
+let stretch = stretchSeconds > 0 ? min(stretchSeconds, 110) : 110
 let fnKey: Int64 = 63, spaceKey: Int64 = 49, escKey: Int64 = 53
-let ownEvent: Int64 = 0x51574846  // marks the release this app sends
+let ownEvent: Int64 = 0x51574846  // marks the events this app sends
 
 final class App: NSObject, NSApplicationDelegate {
     var latch = Latch()
     var tap: CFMachPort?
-    var limit: Timer?
+    var relay: Relay?
+    var ticker: Timer?
     let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
 
     func applicationDidFinishLaunching(_ n: Notification) {
         let menu = NSMenu()
-        for s in ["Double-tap Fn, or hold Fn and press Space, to lock", "Press Fn once to finish, Esc to cancel"] {
+        for s in ["Double-tap Fn, or hold Fn and press Space, to lock", "Press Fn once to finish, Fn+Esc to cancel"] {
             menu.addItem(withTitle: s, action: nil, keyEquivalent: "")
         }
         menu.addItem(.separator())
@@ -23,6 +27,8 @@ final class App: NSObject, NSApplicationDelegate {
         icon("mic.slash")
         let key = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
         if !AXIsProcessTrustedWithOptions([key: true] as CFDictionary) { log("waiting for Accessibility permission") }
+        DistributedNotificationCenter.default().addObserver(forName: .init("com.apple.screenIsLocked"), object: nil,
+                                                            queue: .main) { _ in self.end("screen locked") }
         waitForPermission()
     }
 
@@ -62,13 +68,21 @@ final class App: NSObject, NSApplicationDelegate {
                 ? latch.fnDown(now, canLatch: claudeRunning) : latch.fnUp(now)
         case (.flagsChanged, _):
             // Keep Fn looking held if another modifier is pressed while locked.
-            if latch.latched { e.flags.insert(.maskSecondaryFn) } else { latch.otherKeyDown() }
+            if latch.latched { e.flags.insert(.maskSecondaryFn) }
+            latch.otherKeyDown()
         case (.keyDown, spaceKey):
             let others: CGEventFlags = [.maskCommand, .maskControl, .maskAlternate, .maskShift]
             verdict = latch.spaceDown(canLatch: claudeRunning, otherModifiers: !e.flags.isDisjoint(with: others))
         case (.keyUp, spaceKey): verdict = latch.spaceUp()
+        case (.keyDown, escKey) where latch.latched && !latch.fnHeld, (.keyUp, escKey) where latch.latched && !latch.fnHeld:
+            // Quick write cancels on Esc, so hand a plain Esc straight to the app in front instead.
+            if let front = NSWorkspace.shared.frontmostApplication, let copy = e.copy() {
+                copy.postToPid(front.processIdentifier)
+                verdict = .swallow
+            }
         case (.keyDown, escKey) where latch.latched:
-            // Let quick write see Esc first, then the release.
+            // Fn+Esc: let quick write see Esc first, then the release.
+            latch.otherKeyDown()
             DispatchQueue.main.async { self.end("cancelled") }
         case (.keyDown, _): latch.otherKeyDown()
         default: break
@@ -79,26 +93,39 @@ final class App: NSObject, NSApplicationDelegate {
 
     func end(_ why: String) {
         guard latch.latched else { return }
-        if latch.cancel() { sendRelease() }
+        if latch.cancel() { sendFn(down: false) }
         changed(why)
     }
 
-    func sendRelease() {
-        guard let e = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(fnKey), keyDown: false) else { return }
+    func sendFn(down: Bool) {
+        guard let e = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(fnKey), keyDown: down) else { return }
         e.type = .flagsChanged
-        e.flags = []
+        e.flags = down ? .maskSecondaryFn : []
         e.setIntegerValueField(.eventSourceUserData, value: ownEvent)
         e.post(tap: .cgSessionEventTap)
     }
 
     func changed(_ what: String) {
-        limit?.invalidate()
-        limit = nil
+        ticker?.invalidate()
+        ticker = nil
+        relay = nil
         if latch.latched {
-            limit = Timer.scheduledTimer(withTimeInterval: maxSeconds, repeats: false) { _ in self.end("time limit") }
+            relay = Relay(at: now, stretch: stretch)
+            let t = Timer(timeInterval: 0.1, repeats: true) { _ in self.tick() }
+            RunLoop.main.add(t, forMode: .common)   // keeps running while the menu is open
+            ticker = t
         }
         icon(latch.latched ? "mic.fill" : "mic")
         log(what)
+    }
+
+    func tick() {
+        switch relay?.tick(now, micOn: isRecording(bundlePrefix: claudeID)) {
+        case .release: log("restarting"); sendFn(down: false)
+        case .press: sendFn(down: true)
+        case .giveUp: end("quick write would not restart"); NSSound.beep()
+        default: break
+        }
     }
 
     func applicationWillTerminate(_ n: Notification) { end("quit") }
