@@ -4,12 +4,12 @@ set -e
 cd "${0:A:h}"
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 A="Quick Write Hands-Free.app"
-swiftc Latch.swift Relay.swift Pieces.swift test/main.swift -o "$T/test" & t=$!
-swiftc -O Latch.swift Relay.swift Pieces.swift Mic.swift Glyph.swift main.swift -o "$T/app" & b=$!
+swiftc core/*.swift test/main.swift -o "$T/test" & t=$!
+swiftc -O core/*.swift mac/*.swift -o "$T/app" & b=$!
 wait $t; wait $b
 "$T/test"
 mkdir -p "$A/Contents/MacOS" "$A/Contents/Resources"
-cp AppIcon.icns "$A/Contents/Resources/"   # made by make-icon.sh
+cp icon/AppIcon.icns "$A/Contents/Resources/"   # made by icon/make.sh
 cp "$T/app" "$A/Contents/MacOS/QuickWriteHandsFree"
 cat > "$A/Contents/Info.plist" <<'P'
 <?xml version="1.0" encoding="UTF-8"?>
