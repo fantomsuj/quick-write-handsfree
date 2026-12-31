@@ -42,7 +42,7 @@ You need macOS 14 or later and the [Claude desktop app](https://claude.com/downl
 
 **2. Install this app**
 
-1. Download the `.dmg` from the [latest release](https://github.com/fantomsuj/quick-write-handsfree/releases/latest), open it, and drag the app to Applications.
+1. There's no download yet, so [build it yourself](#build-it-yourself) for now. It takes a few commands.
 2. Open the app and allow it in **System Settings > Privacy & Security > Accessibility**. It needs this to see the Fn key. The menu bar icon changes from an exclamation mark to a row of dots.
 3. Double-tap Fn and talk. The icon becomes a waveform. Press Fn once to finish.
 
@@ -86,6 +86,7 @@ Typing and mouse movement make macOS forget that Fn is held, so while dictation 
 ## Good to know
 
 - **Long dictation arrives as one text:** it's pasted wherever your cursor is when you press Fn, and also stays on your clipboard. If you cancel, or the screen locks, the stretches already finished are left on the clipboard.
+- **Not fully tested:** joining long dictation into one text hasn't been confirmed in everyday use yet. If yours arrives in pieces, please open an issue.
 - **Exceptions:** quick write types straight into some apps instead of pasting. The app can't hold that text back, so there it arrives a stretch at a time.
 - **Restart gap:** you can lose a word or two during a restart.
 - **It keeps listening:** dictation stays on until you stop it. Audio goes to Claude the whole time, as with any quick write dictation.
