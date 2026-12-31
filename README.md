@@ -1,4 +1,4 @@
-<img src="icon.png" width="96" alt="">
+<img src="icon/icon.png" width="96" alt="">
 
 # Quick Write Hands-Free
 
@@ -16,25 +16,64 @@ While dictation is locked on, you can switch apps, type, click, and use Esc or F
 
 This is an unofficial project, not affiliated with Anthropic. A Claude update could break it, or make it unnecessary.
 
-## Install
+## What the icon means
 
-You need macOS 14 or later, Xcode or its command line tools (`xcode-select --install`), and Claude Desktop with quick write turned on.
+The status comes from what the app can check, not from what it last asked quick write to do. The first line of the menu says the same thing in words.
 
-1. In Claude, go to **Settings > Desktop app > Quick write** and set the dictate key to **Fn**.
-2. Build and open the app:
+| Icon | Meaning |
+|---|---|
+| Waveform | Dictation is locked on and Claude's microphone is on |
+| Pause sign | You're **not** being heard: quick write is starting or restarting, or the last text is on its way |
+| Dots | Ready. Dimmed if Claude isn't open |
+| Exclamation mark | It needs permission, or dictation stopped without you asking. Open the menu to see why; closing the menu clears it |
 
-   ```sh
-   git clone https://github.com/fantomsuj/quick-write-handsfree.git
-   cd quick-write-handsfree
-   ./build.sh
-   open "Quick Write Hands-Free.app"
-   ```
+Two things it can't check: whether quick write is turned on with Fn as its dictate key until you try it, and whether Claude is using the microphone for quick write or for something else.
 
-3. Allow it in **System Settings > Privacy & Security > Accessibility**. The menu bar icon changes from an exclamation mark to a row of dots.
+## Set it up
 
-To start it at login, add the app in **System Settings > General > Login Items & Extensions**.
+You need macOS 14 or later and the [Claude desktop app](https://claude.com/download), on a plan that includes quick write.
 
-If Fn opens the emoji picker, set **System Settings > Keyboard > Press 🌐 key to** to **Do Nothing**.
+**1. Set up quick write in Claude**
+
+1. In Claude, go to **Settings > Desktop app > Quick write** and turn on **Dictate anywhere**. Allow Accessibility and Microphone access when asked.
+2. Set the dictate key to **Fn**. This app only works with Fn, and quick write normally uses Right Command.
+3. In **System Settings > Keyboard**, set **Press 🌐 key to** to **Do Nothing**, so Fn doesn't also open the emoji picker.
+4. Test it before going on: click in a text field, hold Fn, say something, and let go. Your words should appear.
+
+**2. Install this app**
+
+1. There's no download yet, so [build it yourself](#build-it-yourself) for now. It takes a few commands.
+2. Open the app and allow it in **System Settings > Privacy & Security > Accessibility**. It needs this to see the Fn key. The menu bar icon changes from an exclamation mark to a row of dots.
+3. Double-tap Fn and talk. The icon becomes a waveform. Press Fn once to finish.
+
+To start it at login, add it in **System Settings > General > Login Items & Extensions**.
+
+### If something isn't working
+
+Click the menu bar icon first: the top line says what the app thinks is happening.
+
+| Problem | Try |
+|---|---|
+| "Claude's microphone never came on" | Check that holding Fn works without this app (step 1.4) |
+| Exclamation mark, though you allowed Accessibility | Remove the app from the Accessibility list with **–**, then open it again and allow it |
+| Double-tapping does nothing | Tap faster, or hold Fn and press Space. Claude has to be open |
+| Fn opens the emoji picker or Apple's dictation | Change the settings for 🌐 and Dictation in **System Settings > Keyboard** |
+| No text appears | Quick write doesn't type into terminals or password fields. Check whether the text is on your clipboard |
+
+Still stuck? [Open an issue](https://github.com/fantomsuj/quick-write-handsfree/issues) with your macOS and Claude versions and the last lines of `~/Library/Logs/quick-write-handsfree.log`. The log never contains what you said or which keys you pressed.
+
+To uninstall, quit the app from its menu, move it to the Trash, and remove it from the Accessibility list.
+
+### Build it yourself
+
+With Xcode or its command line tools (`xcode-select --install`):
+
+```sh
+git clone https://github.com/fantomsuj/quick-write-handsfree.git
+cd quick-write-handsfree
+./build.sh
+open "Quick Write Hands-Free.app"
+```
 
 ## How it works
 
@@ -47,13 +86,22 @@ Typing and mouse movement make macOS forget that Fn is held, so while dictation 
 ## Good to know
 
 - **Long dictation arrives as one text:** it's pasted wherever your cursor is when you press Fn, and also stays on your clipboard. If you cancel, or the screen locks, the stretches already finished are left on the clipboard.
+- **Not fully tested:** joining long dictation into one text hasn't been confirmed in everyday use yet. If yours arrives in pieces, please open an issue.
 - **Exceptions:** quick write types straight into some apps instead of pasting. The app can't hold that text back, so there it arrives a stretch at a time.
 - **Restart gap:** you can lose a word or two during a restart.
-- **It keeps listening:** the menu bar icon shows a waveform while dictation is on. Audio goes to Claude the whole time, as with any quick write dictation.
+- **It keeps listening:** dictation stays on until you stop it. Audio goes to Claude the whole time, as with any quick write dictation.
 - **Esc:** while locked, a plain Esc goes only to the app in front, so it may not close system overlays such as Spotlight.
-- **Privacy:** the app needs to see key presses to work. It makes no network requests and never records keys. During long dictation it reads your dictated text from the clipboard to join it up, and keeps it only in memory. It logs only its own status, such as when dictation locks, and how long before a restart you last clicked or pressed a key (never which key), to `~/Library/Logs/quick-write-handsfree.log`.
+- **Privacy:** the app needs to see key presses to work. It makes no network requests and never records keys. During long dictation it reads your dictated text from the clipboard to join it up, and keeps it only in memory. It logs its status, a summary of each locked dictation (how long it was locked and listening, and how many restarts), when quick write pastes (never the text), and how long before a restart you last clicked or pressed a key (never which key), to `~/Library/Logs/quick-write-handsfree.log`.
 - **Rebuilding:** macOS ties the Accessibility permission to the exact build. After a rebuild, run `tccutil reset Accessibility local.quick-write-handsfree`, reopen the app, and allow it again. To avoid that, build with your own signing certificate: `SIGN_ID="Apple Development" ./build.sh`.
 - **Other keys:** only Fn is supported for now.
+
+## Code layout
+
+- `core/` decides things and makes no system calls, so `test/` can cover it. `Status.swift` turns facts into the status, and is the only way to get one.
+- `mac/QuickWrite.swift` holds what the app assumes about how quick write behaves. If a Claude update breaks something, start there.
+- `mac/Delivery.swift`, `core/Relay.swift` and `core/Pieces.swift` are what take dictation past two minutes.
+- `mac/App.swift` connects them, and `icon/` draws the app icon.
+- `release.sh` makes the signed and notarized `.dmg`. It needs a Developer ID certificate.
 
 ## License
 

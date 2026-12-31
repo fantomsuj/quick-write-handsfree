@@ -84,6 +84,34 @@ var p = Pieces()
 p.add("First bit. "); p.add(nil); p.add("  \n"); p.add(" Second bit.")
 check("pieces join with single spaces", p.joined == "First bit. Second bit.")
 check("taking empties the collection", p.take() == "First bit. Second bit." && p.isEmpty)
+
+typealias Facts = Status.Facts
+let open = Facts(permitted: true, claudeOpen: true)
+func with(_ change: (inout Facts) -> Void) -> Status { var f = open; change(&f); return Status(f) }
+check("status: no permission wins over everything", Status(Facts(claudeOpen: true, locked: true, holdingFn: true, micOn: true)) == .needsPermission)
+check("status: ready only when Claude is open", Status(open) == .ready && with { $0.claudeOpen = false } == .claudeClosed)
+check("status: locked with no microphone is not listening", with { $0.locked = true; $0.holdingFn = true } == .starting)
+check("status: microphone lost is restarting", with { $0.locked = true; $0.holdingFn = true; $0.heard = true } == .restarting)
+check("status: a stretch being ended is not listening", with { $0.locked = true; $0.micOn = true; $0.heard = true } == .restarting)
+check("status: held-back text shows as finishing", with { $0.delivering = true } == .finishing)
+check("status: a problem is shown until locked again", with { $0.problem = "x" } == .stopped("x")
+      && with { $0.problem = "x"; $0.locked = true } == .starting)
+var honest = true
+for bits in 0..<128 {
+    func b(_ i: Int) -> Bool { bits & (1 << i) != 0 }
+    let f = Facts(permitted: b(0), claudeOpen: b(1), locked: b(2), holdingFn: b(3), micOn: b(4), heard: b(5), delivering: b(6))
+    if (Status(f) == .listening) != (f.permitted && f.locked && f.holdingFn && f.micOn) { honest = false }
+}
+check("status: listening exactly when locked, held and the microphone is on", honest)
+
+var s = Session(at: 0)
+check("session: finishing at once is fine", s.problem(.finished, at: 1) == nil)
+check("session: finishing unheard is a problem", s.problem(.finished, at: 5) != nil)
+check("session: giving up unheard points at the dictate key", s.problem(.gaveUp, at: 40)?.contains("dictate key") == true)
+s.tick(1, listening: false); s.tick(3, listening: true); s.tick(4, listening: false)
+check("session: counts only time the microphone was on", s.listened == 2 && s.heard)
+check("session: normal endings aren't problems", s.problem(.finished, at: 5) == nil && s.problem(.cancelled, at: 5) == nil && s.problem(.quit, at: 5) == nil)
+check("session: other endings say why", s.problem(.claudeQuit, at: 5) == "Claude quit" && s.problem(.gaveUp, at: 5) == "quick write kept stopping")
 print(failed == 0 ? "all passed" : "\(failed) failed")
 import Foundation
 exit(failed == 0 ? 0 : 1)
