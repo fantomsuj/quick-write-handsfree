@@ -6,7 +6,7 @@ let claudeID = "com.anthropic.claudefordesktop"
 // For testing: defaults write local.quick-write-handsfree stretchSeconds 15
 let stretchSeconds = UserDefaults.standard.double(forKey: "stretchSeconds")
 let stretch = stretchSeconds > 0 ? min(stretchSeconds, 110) : 110
-let fnKey: Int64 = 63, spaceKey: Int64 = 49, escKey: Int64 = 53, vKey: CGKeyCode = 9
+let fnKey: Int64 = 63, spaceKey: Int64 = 49, escKey: Int64 = 53, capsKey: Int64 = 57, vKey: CGKeyCode = 9
 let ownEvent: Int64 = 0x51574846  // marks the events this app sends
 
 final class App: NSObject, NSApplicationDelegate {
@@ -21,6 +21,7 @@ final class App: NSObject, NSApplicationDelegate {
     var pieces = Pieces()
     var deliverBy: Double?
     var clipboardCount = 0
+    var lastInput: [String: Double] = [:]   // when each kind of input last happened, for the log
     var micOffAt = 0.0, collectedAt = 0.0, userCopiedAt = 0.0
     let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
 
@@ -58,8 +59,9 @@ final class App: NSObject, NSApplicationDelegate {
                                     .rightMouseDragged, .otherMouseDown, .otherMouseUp, .otherMouseDragged, .scrollWheel]
         mouseTap = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap,
                                      eventsOfInterest: mouse.reduce(0) { $0 | (1 << CGEventMask($1.rawValue)) },
-                                     callback: { _, _, event, _ in
+                                     callback: { _, type, event, _ in
                                          if app.relay?.wantsFn == true { event.flags.insert(.maskSecondaryFn) }
+                                         if type == .leftMouseDown { app.lastInput["click"] = app.now }
                                          return Unmanaged.passUnretained(event)
                                      }, userInfo: nil)
         if let mouseTap {
@@ -87,14 +89,20 @@ final class App: NSObject, NSApplicationDelegate {
 
         let key = e.getIntegerValueField(.keyboardEventKeycode)
         let was = latch.latched
+        if was && type == .keyDown { lastInput["key"] = now }
         var verdict = Latch.Verdict.pass
         switch (type, key) {
         case (.flagsChanged, fnKey):
             verdict = e.flags.contains(.maskSecondaryFn)
                 ? latch.fnDown(now, canLatch: claudeRunning) : latch.fnUp(now)
         case (.flagsChanged, _):
-            // Keep Fn looking held if another modifier is pressed while locked.
-            if latch.latched { e.flags.insert(.maskSecondaryFn) }
+            // Quick write stops if any other modifier key changes, such as Cmd for Cmd+Tab or Shift for a capital.
+            // Labelled as Fn events, these still tell apps which modifiers are down. Caps Lock doesn't bother it.
+            if latch.latched {
+                e.flags.insert(.maskSecondaryFn)
+                if key != capsKey { e.setIntegerValueField(.keyboardEventKeycode, value: fnKey) }
+                lastInput["modifier"] = now
+            }
             latch.otherKeyDown()
         case (.keyDown, spaceKey):
             let others: CGEventFlags = [.maskCommand, .maskControl, .maskAlternate, .maskShift]
@@ -140,6 +148,7 @@ final class App: NSObject, NSApplicationDelegate {
             relay = Relay(at: now, stretch: stretch)
             clipboardCount = NSPasteboard.general.changeCount
             micOffAt = 0
+            lastInput = [:]
             holder = repeating(0.01) { self.keepFnHeld() }
         } else if !pieces.isEmpty {
             if what == "finished" { deliverBy = now + 5 } else { saveToClipboard() }
@@ -225,7 +234,11 @@ final class App: NSObject, NSApplicationDelegate {
             return
         }
         switch relay?.tick(now, micOn: micOn) {
-        case .release: log("restarting"); sendFn(down: false)
+        case .release:
+            let recent = lastInput.filter { now - $0.value < 3 }.sorted { $0.value > $1.value }
+                .map { "\($0.key) \(String(format: "%.1f", now - $0.value))s ago" }
+            log("restarting" + (relay?.phase == .stopping ? " on schedule" : ", stopped early; " + (recent.isEmpty ? "no recent input" : recent.joined(separator: ", "))))
+            sendFn(down: false)
         case .press: sendFn(down: true)
         case .giveUp: end("quick write would not restart"); NSSound.beep()
         default: break
@@ -242,7 +255,7 @@ final class App: NSObject, NSApplicationDelegate {
     }
 }
 
-/// Records lock and unlock only, never keys.
+/// Records lock, unlock and restarts, and how recently a key, modifier or click happened. Never which key.
 func log(_ s: String) {
     let url = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/quick-write-handsfree.log")
     let line = Data("\(Date().formatted(.iso8601)) \(s)\n".utf8)

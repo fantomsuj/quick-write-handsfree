@@ -42,7 +42,7 @@ When you lock dictation, the app holds back the Fn key's release, so quick write
 
 Quick write stops by itself after two minutes. To keep going, the app finishes the current stretch at 1:50 and starts a new one. It checks whether Claude is using the microphone to know when to restart, and also restarts if quick write stops early. It holds back each stretch's paste and pastes everything together at the end.
 
-Typing and mouse movement make macOS forget that Fn is held, so while dictation is locked the app keeps setting that state again.
+Typing and mouse movement make macOS forget that Fn is held, so while dictation is locked the app keeps setting that state again. Quick write also stops when another modifier key changes, so ⌘, Shift, Option and Control events are labelled as Fn events while locked. Apps still see which modifiers are down, but shortcuts that depend on tapping a modifier by itself may not work until you finish.
 
 ## Good to know
 
@@ -51,7 +51,7 @@ Typing and mouse movement make macOS forget that Fn is held, so while dictation 
 - **Restart gap:** you can lose a word or two during a restart.
 - **It keeps listening:** the menu bar icon shows a waveform while dictation is on. Audio goes to Claude the whole time, as with any quick write dictation.
 - **Esc:** while locked, a plain Esc goes only to the app in front, so it may not close system overlays such as Spotlight.
-- **Privacy:** the app needs to see key presses to work. It makes no network requests and never records keys. During long dictation it reads your dictated text from the clipboard to join it up, and keeps it only in memory. It logs only its own status, such as when dictation locks and unlocks, to `~/Library/Logs/quick-write-handsfree.log`.
+- **Privacy:** the app needs to see key presses to work. It makes no network requests and never records keys. During long dictation it reads your dictated text from the clipboard to join it up, and keeps it only in memory. It logs only its own status, such as when dictation locks, and how long before a restart you last clicked or pressed a key (never which key), to `~/Library/Logs/quick-write-handsfree.log`.
 - **Rebuilding:** macOS ties the Accessibility permission to the exact build. After a rebuild, run `tccutil reset Accessibility local.quick-write-handsfree`, reopen the app, and allow it again. To avoid that, build with your own signing certificate: `SIGN_ID="Apple Development" ./build.sh`.
 - **Other keys:** only Fn is supported for now.
 
