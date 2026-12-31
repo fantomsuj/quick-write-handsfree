@@ -29,25 +29,51 @@ The status comes from what the app can check, not from what it last asked quick 
 
 Two things it can't check: whether quick write is turned on with Fn as its dictate key until you try it, and whether Claude is using the microphone for quick write or for something else.
 
-## Install
+## Set it up
 
-You need macOS 14 or later, Xcode or its command line tools (`xcode-select --install`), and Claude Desktop with quick write turned on.
+You need macOS 14 or later and the [Claude desktop app](https://claude.com/download), on a plan that includes quick write.
 
-1. In Claude, go to **Settings > Desktop app > Quick write** and set the dictate key to **Fn**.
-2. Build and open the app:
+**1. Set up quick write in Claude**
 
-   ```sh
-   git clone https://github.com/fantomsuj/quick-write-handsfree.git
-   cd quick-write-handsfree
-   ./build.sh
-   open "Quick Write Hands-Free.app"
-   ```
+1. In Claude, go to **Settings > Desktop app > Quick write** and turn on **Dictate anywhere**. Allow Accessibility and Microphone access when asked.
+2. Set the dictate key to **Fn**. This app only works with Fn, and quick write normally uses Right Command.
+3. In **System Settings > Keyboard**, set **Press 🌐 key to** to **Do Nothing**, so Fn doesn't also open the emoji picker.
+4. Test it before going on: click in a text field, hold Fn, say something, and let go. Your words should appear.
 
-3. Allow it in **System Settings > Privacy & Security > Accessibility**. The menu bar icon changes from an exclamation mark to a row of dots.
+**2. Install this app**
 
-To start it at login, add the app in **System Settings > General > Login Items & Extensions**.
+1. Download the `.dmg` from the [latest release](https://github.com/fantomsuj/quick-write-handsfree/releases/latest), open it, and drag the app to Applications.
+2. Open the app and allow it in **System Settings > Privacy & Security > Accessibility**. It needs this to see the Fn key. The menu bar icon changes from an exclamation mark to a row of dots.
+3. Double-tap Fn and talk. The icon becomes a waveform. Press Fn once to finish.
 
-If Fn opens the emoji picker, set **System Settings > Keyboard > Press 🌐 key to** to **Do Nothing**.
+To start it at login, add it in **System Settings > General > Login Items & Extensions**.
+
+### If something isn't working
+
+Click the menu bar icon first: the top line says what the app thinks is happening.
+
+| Problem | Try |
+|---|---|
+| "Claude's microphone never came on" | Check that holding Fn works without this app (step 1.4) |
+| Exclamation mark, though you allowed Accessibility | Remove the app from the Accessibility list with **–**, then open it again and allow it |
+| Double-tapping does nothing | Tap faster, or hold Fn and press Space. Claude has to be open |
+| Fn opens the emoji picker or Apple's dictation | Change the settings for 🌐 and Dictation in **System Settings > Keyboard** |
+| No text appears | Quick write doesn't type into terminals or password fields. Check whether the text is on your clipboard |
+
+Still stuck? [Open an issue](https://github.com/fantomsuj/quick-write-handsfree/issues) with your macOS and Claude versions and the last lines of `~/Library/Logs/quick-write-handsfree.log`. The log never contains what you said or which keys you pressed.
+
+To uninstall, quit the app from its menu, move it to the Trash, and remove it from the Accessibility list.
+
+### Build it yourself
+
+With Xcode or its command line tools (`xcode-select --install`):
+
+```sh
+git clone https://github.com/fantomsuj/quick-write-handsfree.git
+cd quick-write-handsfree
+./build.sh
+open "Quick Write Hands-Free.app"
+```
 
 ## How it works
 
@@ -74,6 +100,7 @@ Typing and mouse movement make macOS forget that Fn is held, so while dictation 
 - `mac/QuickWrite.swift` holds what the app assumes about how quick write behaves. If a Claude update breaks something, start there.
 - `mac/Delivery.swift`, `core/Relay.swift` and `core/Pieces.swift` are what take dictation past two minutes.
 - `mac/App.swift` connects them, and `icon/` draws the app icon.
+- `release.sh` makes the signed and notarized `.dmg`. It needs a Developer ID certificate.
 
 ## License
 
