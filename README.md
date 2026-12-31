@@ -30,7 +30,7 @@ You need macOS 14 or later, Xcode or its command line tools (`xcode-select --ins
    open "Quick Write Hands-Free.app"
    ```
 
-3. Allow it in **System Settings > Privacy & Security > Accessibility**. The menu bar icon changes from a crossed-out mic to a plain one.
+3. Allow it in **System Settings > Privacy & Security > Accessibility**. The menu bar icon changes from an exclamation mark to a row of dots.
 
 To start it at login, add the app in **System Settings > General > Login Items & Extensions**.
 
@@ -47,10 +47,10 @@ Quick write stops by itself after two minutes. To keep going, the app finishes t
 - **Long dictation arrives in pieces:** each stretch goes wherever your cursor is when it ends, about every 1:50. If you're typing in another app then, it can land there.
 - **No text field:** quick write copies the words to the clipboard instead. The next stretch can replace them, so keep a text field active for long dictation.
 - **Restart gap:** you can lose a word or two during a restart.
-- **It keeps listening:** the menu bar mic stays filled in while dictation is on. Audio goes to Claude the whole time, as with any quick write dictation.
+- **It keeps listening:** the menu bar icon shows a waveform while dictation is on. Audio goes to Claude the whole time, as with any quick write dictation.
 - **Esc:** while locked, a plain Esc goes only to the app in front, so it may not close system overlays such as Spotlight.
 - **Privacy:** the app needs to see key presses to work. It makes no network requests and never records keys. It logs only its own status, such as when dictation locks and unlocks, to `~/Library/Logs/quick-write-handsfree.log`.
-- **Rebuilding:** macOS ties the Accessibility permission to the exact build. After a rebuild, run `tccutil reset Accessibility local.quick-write-handsfree`, reopen the app, and allow it again.
+- **Rebuilding:** macOS ties the Accessibility permission to the exact build. After a rebuild, run `tccutil reset Accessibility local.quick-write-handsfree`, reopen the app, and allow it again. To avoid that, build with your own signing certificate: `SIGN_ID="Apple Development" ./build.sh`.
 - **Other keys:** only Fn is supported for now.
 
 ## License

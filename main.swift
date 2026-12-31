@@ -24,7 +24,7 @@ final class App: NSObject, NSApplicationDelegate {
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quit", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         item.menu = menu
-        icon("mic.slash")
+        icon(.waiting)
         let key = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
         if !AXIsProcessTrustedWithOptions([key: true] as CFDictionary) { log("waiting for Accessibility permission") }
         DistributedNotificationCenter.default().addObserver(forName: .init("com.apple.screenIsLocked"), object: nil,
@@ -45,7 +45,7 @@ final class App: NSObject, NSApplicationDelegate {
                                 callback: { _, type, event, _ in app.handle(type, event) }, userInfo: nil)
         guard let tap else { return false }
         CFRunLoopAddSource(CFRunLoopGetMain(), CFMachPortCreateRunLoopSource(nil, tap, 0), .commonModes)
-        icon("mic")
+        icon(.ready)
         log("listening")
         return true
     }
@@ -115,7 +115,7 @@ final class App: NSObject, NSApplicationDelegate {
             RunLoop.main.add(t, forMode: .common)   // keeps running while the menu is open
             ticker = t
         }
-        icon(latch.latched ? "mic.fill" : "mic")
+        icon(latch.latched ? .listening : .ready)
         log(what)
     }
 
@@ -132,8 +132,9 @@ final class App: NSObject, NSApplicationDelegate {
 
     var now: Double { ProcessInfo.processInfo.systemUptime }
     var claudeRunning: Bool { !NSRunningApplication.runningApplications(withBundleIdentifier: claudeID).isEmpty }
-    func icon(_ name: String) {
-        item.button?.image = NSImage(systemSymbolName: name, accessibilityDescription: "Quick write hands-free")
+    func icon(_ glyph: Glyph) {
+        item.button?.image = glyph.image
+        item.button?.setAccessibilityLabel("Quick write hands-free, \(glyph)")
     }
 }
 
