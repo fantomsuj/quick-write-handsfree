@@ -15,10 +15,16 @@ struct Latch {
     private var eatingSpace = false
     private var pressedAt = 0.0
     private var tapEndedAt: Double?
+    private var tapLockedAt: Double?   // when a double-tap locked, so an extra tap right after it is ignored
 
     mutating func fnDown(_ t: Double, canLatch: Bool) -> Verdict {
         fnHeld = true
-        if latched { stopping = true; chorded = false; return .swallow }
+        if latched {
+            // Someone retrying a slow double-tap taps once more than needed. That tap mustn't finish what they just locked.
+            stopping = tapLockedAt.map { t - $0 > Self.tapGap } ?? true
+            chorded = false
+            return .swallow
+        }
         secondPress = canLatch && tapEndedAt.map { t - $0 <= Self.tapGap } ?? false
         tapEndedAt = nil
         chorded = false
@@ -36,7 +42,7 @@ struct Latch {
             return .pass
         }
         let tapped = !chorded && t - pressedAt < Self.tapLength
-        if tapped && secondPress { latched = true; return .swallow }
+        if tapped && secondPress { latched = true; tapLockedAt = t; return .swallow }
         if tapped { tapEndedAt = t }
         return .pass
     }
@@ -66,5 +72,6 @@ struct Latch {
         return !fnHeld
     }
 
-    private mutating func unlatch() { latched = false; stopping = false; tapEndedAt = nil }
+    /// Fn may still be down here. Marking it as chorded keeps its release from counting as a tap.
+    private mutating func unlatch() { latched = false; stopping = false; chorded = true; tapEndedAt = nil; tapLockedAt = nil }
 }
