@@ -31,22 +31,39 @@ Two things it can't check: whether quick write is turned on with Fn as its dicta
 
 ## Set it up
 
-You need macOS 14 or later and the [Claude desktop app](https://claude.com/download), on a plan that includes quick write.
+The easiest way is to give this to a coding agent that can run commands on your Mac, such as Claude Code:
 
-**1. Set up quick write in Claude**
+```text
+Set up https://github.com/fantomsuj/quick-write-handsfree on my Mac by following its README. Walk me through any settings I have to change myself.
+```
+
+Or do it yourself. The app is built on your Mac, so there's nothing to download but the code.
+
+You need macOS 14 or later, Apple's command line tools (`xcode-select --install`), and the [Claude desktop app](https://claude.com/download) on a plan that includes quick write.
+
+**1. Set up quick write in Claude** (only you can do this part)
 
 1. In Claude, go to **Settings > Desktop app > Quick write** and turn on **Dictate anywhere**. Allow Accessibility and Microphone access when asked.
 2. Set the dictate key to **Fn**. This app only works with Fn, and quick write normally uses Right Command.
 3. In **System Settings > Keyboard**, set **Press 🌐 key to** to **Do Nothing**, so Fn doesn't also open the emoji picker.
 4. Test it before going on: click in a text field, hold Fn, say something, and let go. Your words should appear.
 
-**2. Install this app**
+**2. Build and open this app** (an agent can do this part)
 
-1. There's no download yet, so [build it yourself](#build-it-yourself) for now. It takes a few commands.
-2. Open the app and allow it in **System Settings > Privacy & Security > Accessibility**. It needs this to see the Fn key. The menu bar icon changes from an exclamation mark to a row of dots.
-3. Double-tap Fn and talk. The icon becomes a waveform. Press Fn once to finish.
+```sh
+git clone https://github.com/fantomsuj/quick-write-handsfree.git
+cd quick-write-handsfree
+./build.sh
+ditto "Quick Write Hands-Free.app" "/Applications/Quick Write Hands-Free.app"
+open "/Applications/Quick Write Hands-Free.app"
+```
 
-To start it at login, add it in **System Settings > General > Login Items & Extensions**.
+**3. Allow it and try it** (only you can do this part)
+
+1. Allow the app in **System Settings > Privacy & Security > Accessibility**. It needs this to see the Fn key. The menu bar icon changes from an exclamation mark to a row of dots, and `~/Library/Logs/quick-write-handsfree.log` ends with `status: Ready`.
+2. Double-tap Fn and talk. The icon becomes a waveform. Press Fn once to finish.
+
+To start it at login, add it in **System Settings > General > Login Items & Extensions**. To update it, quit the app, run `git pull`, and repeat step 2. You'll probably have to allow it again: see **Rebuilding** below.
 
 ### If something isn't working
 
@@ -63,17 +80,6 @@ Click the menu bar icon first: the top line says what the app thinks is happenin
 Still stuck? [Open an issue](https://github.com/fantomsuj/quick-write-handsfree/issues) with your macOS and Claude versions and the last lines of `~/Library/Logs/quick-write-handsfree.log`. The log never contains what you said or which keys you pressed.
 
 To uninstall, quit the app from its menu, move it to the Trash, and remove it from the Accessibility list.
-
-### Build it yourself
-
-With Xcode or its command line tools (`xcode-select --install`):
-
-```sh
-git clone https://github.com/fantomsuj/quick-write-handsfree.git
-cd quick-write-handsfree
-./build.sh
-open "Quick Write Hands-Free.app"
-```
 
 ## How it works
 
