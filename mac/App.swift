@@ -159,6 +159,7 @@ final class App: NSObject, NSApplicationDelegate {
         let pass = Unmanaged.passUnretained(e)
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
             end(.listenerPaused)
+            latch = Latch()   // an Fn release may have been missed
             if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
             return pass
         }
@@ -180,7 +181,7 @@ final class App: NSObject, NSApplicationDelegate {
         switch (type, key) {
         case (.flagsChanged, QuickWrite.fnKey):
             verdict = e.flags.contains(.maskSecondaryFn)
-                ? latch.fnDown(now, canLatch: QuickWrite.claudeOpen) : latch.fnUp(now)
+                ? latch.fnDown(time(of: e), canLatch: QuickWrite.claudeOpen) : latch.fnUp(time(of: e))
         case (.flagsChanged, _):
             if latch.latched { QuickWrite.disguiseModifier(e); lastInput["modifier"] = now }
             latch.otherKeyDown()
@@ -204,6 +205,10 @@ final class App: NSObject, NSApplicationDelegate {
     // MARK: Time
 
     private var now: Double { ProcessInfo.processInfo.systemUptime }
+
+    /// When the key really moved, on the same clock as `now`, so a delay here can't change how long a tap looks.
+    /// Timestamps are in nanoseconds. Events made by software can have none.
+    private func time(of e: CGEvent) -> Double { e.timestamp > 0 ? Double(e.timestamp) / 1e9 : now }
 
     private func repeating(_ interval: Double, _ block: @escaping () -> Void) -> Timer {
         let t = Timer(timeInterval: interval, repeats: true) { _ in block() }

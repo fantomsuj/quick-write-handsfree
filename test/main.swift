@@ -54,6 +54,50 @@ check("typing while locked keeps going", l.latched)
 _ = l.fnDown(9, canLatch: true)
 check("Fn alone still finishes after that", l.fnUp(9.1) == .pass && !l.latched)
 
+/// Plays Fn presses, each a (down, up) time, and says whether dictation is locked after each one.
+func play(_ l: inout Latch, _ presses: [(Double, Double)]) -> [Bool] {
+    presses.map { _ = l.fnDown($0.0, canLatch: true); _ = l.fnUp($0.1); return l.latched }
+}
+func play(_ presses: [(Double, Double)]) -> [Bool] { var l = fresh(); return play(&l, presses) }
+
+// The first tap ends at 0, so the limits are compared exactly.
+check("gap just under or at the limit locks", play([(-0.1, 0), (0.399, 0.5)]) == [false, true] && play([(-0.1, 0), (0.4, 0.5)]) == [false, true])
+check("gap just over the limit doesn't lock", play([(-0.1, 0), (0.401, 0.5)]) == [false, false])
+// The second press starts at 0, for the same reason.
+check("second press just under the tap length locks", play([(-0.3, -0.2), (0, 0.349)]) == [false, true])
+check("second press at or over the tap length is a hold", play([(-0.3, -0.2), (0, 0.35)]) == [false, false] && play([(-0.3, -0.2), (0, 0.351)]) == [false, false])
+check("first press at the tap length isn't a tap", play([(0, 0.35), (0.5, 0.6)]) == [false, false])
+check("tap, hold, tap doesn't lock", play([(0, 0.1), (0.3, 0.8), (0.9, 1)]) == [false, false, false])
+check("many slow taps never lock", play((0..<20).map { (Double($0) * 0.55, Double($0) * 0.55 + 0.1) }) == Array(repeating: false, count: 20))
+check("a slow tap counts as a new first tap", play([(0, 0.1), (0.7, 0.8), (1, 1.1)]) == [false, false, true])
+check("a fourth tap right after the third locked is ignored", play([(0, 0.1), (0.7, 0.8), (1, 1.1), (1.3, 1.4)]) == [false, false, true, true])
+check("the next press after an ignored tap finishes", play([(0, 0.1), (0.3, 0.4), (0.6, 0.7), (0.9, 1)]) == [false, true, true, false])
+// The lock happens at 0, so the limit is compared exactly.
+check("extra tap at the limit is ignored, just over it finishes", play([(-0.4, -0.3), (-0.1, 0), (0.4, 0.5)]) == [false, true, true]
+      && play([(-0.4, -0.3), (-0.1, 0), (0.401, 0.5)]) == [false, true, false])
+l = fresh(); _ = l.fnDown(0, canLatch: true); _ = l.spaceDown(canLatch: true, otherModifiers: false); _ = l.spaceUp(); _ = l.fnUp(0.2)
+check("a quick press after Fn+Space still finishes", play(&l, [(0.3, 0.4)]) == [false])
+
+l = fresh(); _ = play(&l, [(0, 0.1)]); l.otherKeyDown()   // App sends modifier presses and releases here too
+check("key or modifier between taps: no lock", play(&l, [(0.3, 0.4)]) == [false])
+check("the tap after that key is a new first tap", play(&l, [(0.6, 0.7)]) == [true])
+l = fresh(); _ = play(&l, [(0, 0.1)])
+check("Space between taps passes", l.spaceDown(canLatch: true, otherModifiers: false) == .pass && l.spaceUp() == .pass)
+check("Space between taps: no lock", play(&l, [(0.3, 0.4)]) == [false])
+l = fresh(); _ = play(&l, [(0, 0.1)]); _ = l.fnDown(0.3, canLatch: true); l.otherKeyDown()
+check("key during the second press: no lock", l.fnUp(0.4) == .pass && !l.latched)
+
+l = fresh(); _ = play(&l, [(0, 0.1), (0.3, 0.4)])
+check("after finishing, the next double-tap needs two new taps", play(&l, [(5, 5.1), (5.2, 5.3), (5.5, 5.6)]) == [false, false, true])
+l = fresh(); _ = play(&l, [(0, 0.1), (0.3, 0.4)]); _ = l.cancel()
+check("after cancelling, the next double-tap needs two new taps", play(&l, [(0.5, 0.6), (0.7, 0.8)]) == [false, true])
+l = fresh(); _ = play(&l, [(0, 0.1), (0.3, 0.4)]); _ = l.fnDown(5, canLatch: true); l.otherKeyDown(); _ = l.cancel(); _ = l.fnUp(5.1)
+check("Fn+Esc doesn't count as a first tap", play(&l, [(5.2, 5.3)]) == [false])
+l = fresh(); _ = play(&l, [(0, 0.1)]); _ = l.fnDown(0.3, canLatch: true); _ = l.spaceDown(canLatch: true, otherModifiers: false); _ = l.cancel()
+check("ended while Fn held after a tap: release doesn't lock again", l.fnUp(0.6) == .pass && !l.latched)
+l = fresh(); _ = l.fnDown(0, canLatch: true); _ = l.spaceDown(canLatch: true, otherModifiers: false); _ = l.cancel(); _ = l.fnUp(0.3)
+check("ended while Fn held: release isn't a first tap", play(&l, [(0.5, 0.6)]) == [false])
+
 /// Runs the relay against a pretend quick write. `mic` gets the time and whether Fn looks held.
 func run(_ seconds: Double, mic: (Double, Bool) -> Bool) -> [(Double, Relay.Action)] {
     var r = Relay(at: 0, stretch: 110), held = true, out: [(Double, Relay.Action)] = []
