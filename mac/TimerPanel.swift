@@ -13,8 +13,7 @@ final class TimerPanel {
 
     init() {
         label.font = .monospacedDigitSystemFont(ofSize: 13, weight: .medium)   // digits keep their width as time passes
-        note.font = .systemFont(ofSize: 12)
-        note.textColor = .secondaryLabelColor
+        note.font = .systemFont(ofSize: 12)   // full contrast: it's about your words, while the keys are only a reminder
         hints = NSStackView(views: [Self.keycap("fn"), Self.word("finish"), Self.keycap("esc"), Self.word("cancel")])
         hints.spacing = 5
         hints.setCustomSpacing(10, after: hints.views[1])
