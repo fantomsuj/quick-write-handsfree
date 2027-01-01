@@ -9,22 +9,29 @@ final class App: NSObject, NSApplicationDelegate {
     private var session: Session?
     private let delivery = Delivery()
     private var menuBar: MenuBar!
+    private var stopPanel: StopPanel!
+    private let lockSound = NSSound(named: "Tink")
 
     private var tap: CFMachPort?, mouseTap: CFMachPort?
     private var heart: Timer?, ticker: Timer?, holder: Timer?
     private var lastInput: [String: Double] = [:]   // when each kind of input last happened, for the log
 
     private var micOn = false
-    private var problem: String?
+    private var problem: String?, setup: String?
     private var status: Status?
 
     func applicationDidFinishLaunching(_ n: Notification) {
         menuBar = MenuBar()
         menuBar.onClose = { self.problem = nil; self.refresh() }   // seen, so stop showing it
+        menuBar.onOption = { self.showPanel() }
+        stopPanel = StopPanel { self.end(.finished) }
+        lockSound?.volume = 0.4
         let key = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
         _ = AXIsProcessTrustedWithOptions([key: true] as CFDictionary)
         DistributedNotificationCenter.default().addObserver(forName: .init("com.apple.screenIsLocked"), object: nil,
                                                             queue: .main) { _ in self.end(.screenLocked) }
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.willSleepNotification, object: nil,
+                                                          queue: .main) { _ in self.end(.slept) }
         for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
             NSWorkspace.shared.notificationCenter.addObserver(forName: name, object: nil, queue: .main) { _ in self.beat() }
         }
@@ -36,12 +43,13 @@ final class App: NSObject, NSApplicationDelegate {
 
     // MARK: Status
 
-    /// Checks what can change without a key press: the permission, and whether Claude is open.
+    /// Checks what can change without a key press: the permission, whether Claude is open, and its settings.
     private func beat() {
         if !AXIsProcessTrusted() {
             if tap != nil { end(.permissionRemoved); stopTaps() }
         } else if tap == nil { startTaps() }
         if latch.latched && !QuickWrite.claudeOpen { end(.claudeQuit) }
+        setup = QuickWrite.setupProblem
         refresh()
     }
 
@@ -49,16 +57,22 @@ final class App: NSObject, NSApplicationDelegate {
     private func refresh() {
         let new = Status(.init(permitted: tap != nil, claudeOpen: QuickWrite.claudeOpen, locked: latch.latched,
                                holdingFn: relay?.wantsFn ?? false, micOn: micOn, heard: session?.heard ?? false,
-                               delivering: delivery.isWaiting, problem: problem))
+                               delivering: delivery.isWaiting, setup: setup, problem: problem))
         guard new != status else { return }
         status = new
         menuBar.show(new)
+        showPanel()
         log("status: \(new.text)")
+    }
+
+    private func showPanel() {
+        if latch.latched, Option.stopPanel.isOn, let status { stopPanel.show(status.text) } else { stopPanel.hide() }
     }
 
     // MARK: Dictation
 
     private func locked() {
+        if Option.lockSound.isOn { lockSound?.stop(); lockSound?.play() }
         problem = nil
         relay = Relay(at: now, stretch: QuickWrite.stretch)
         session = Session(at: now)
@@ -87,7 +101,7 @@ final class App: NSObject, NSApplicationDelegate {
             problem = session.problem(why, at: now)
         }
         session = nil
-        if problem != nil && why != .screenLocked { NSSound.beep() }
+        if problem != nil && why != .screenLocked && why != .slept { NSSound.beep() }
         delivery.ended(why, now)
         if !delivery.isWaiting { ticker?.invalidate() }
         refresh()

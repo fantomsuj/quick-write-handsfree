@@ -5,6 +5,7 @@ struct Session {
     enum End: String {
         case finished, cancelled, quit
         case screenLocked = "the screen locked"
+        case slept = "the Mac went to sleep"
         case listenerPaused = "macOS paused the key listener"
         case permissionRemoved = "Accessibility permission was removed"
         case claudeQuit = "Claude quit"

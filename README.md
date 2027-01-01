@@ -7,12 +7,14 @@ Hands-free dictation for [quick write](https://support.claude.com/en/articles/18
 | To do this | Press |
 |---|---|
 | Lock dictation on | Double-tap Fn, or hold Fn and press Space |
-| Finish and insert the text | Fn once |
+| Finish and insert the text | Fn once, or click **Stop** |
 | Cancel | Fn + Esc |
 
 Holding Fn to talk still works as usual.
 
-While dictation is locked on, you can switch apps, type, click, and use Esc or Fn shortcuts. It keeps listening until you press Fn by itself, press Fn + Esc, or lock the screen.
+While dictation is locked on, you can switch apps, type, click, and use Esc or Fn shortcuts. It keeps listening until you press Fn by itself, press Fn + Esc, or click **Stop** in the small panel at the top of the screen. It also stops if the screen locks or the Mac goes to sleep.
+
+A quiet sound plays when dictation locks. You can turn off the sound and the panel in the app's menu.
 
 This is an unofficial project, not affiliated with Anthropic. A Claude update could break it, or make it unnecessary.
 
@@ -25,9 +27,9 @@ The status comes from what the app can check, not from what it last asked quick 
 | Waveform | Dictation is locked on and Claude's microphone is on |
 | Pause sign | You're **not** being heard: quick write is starting or restarting, or the last text is on its way |
 | Dots | Ready. Dimmed if Claude isn't open |
-| Exclamation mark | It needs permission, or dictation stopped without you asking. Open the menu to see why; closing the menu clears it |
+| Exclamation mark | It needs permission, Claude's quick write settings need changing, or dictation stopped without you asking. Open the menu to see why; closing the menu clears it |
 
-Two things it can't check: whether quick write is turned on with Fn as its dictate key until you try it, and whether Claude is using the microphone for quick write or for something else.
+It reads Claude's settings file to see whether quick write is on and set to Fn. If a Claude update changes that file, it shows no warning. It can't check whether Claude is using the microphone for quick write or for something else.
 
 ## Set it up
 
@@ -91,14 +93,14 @@ Typing and mouse movement make macOS forget that Fn is held, so while dictation 
 
 ## Good to know
 
-- **Long dictation arrives as one text:** it's pasted wherever your cursor is when you press Fn, and also stays on your clipboard. If you cancel, or the screen locks, the stretches already finished are left on the clipboard.
+- **Long dictation arrives as one text:** it's pasted wherever your cursor is when you press Fn, and also stays on your clipboard. If you cancel, the screen locks, or the Mac goes to sleep, the stretches already finished are left on the clipboard.
 - **Not fully tested:** joining long dictation into one text hasn't been confirmed in everyday use yet. If yours arrives in pieces, please open an issue.
 - **Exceptions:** quick write types straight into some apps instead of pasting. The app can't hold that text back, so there it arrives a stretch at a time.
 - **Restart gap:** you can lose a word or two during a restart.
 - **It keeps listening:** dictation stays on until you stop it. Audio goes to Claude the whole time, as with any quick write dictation.
 - **Esc:** while locked, a plain Esc goes only to the app in front, so it may not close system overlays such as Spotlight.
-- **Privacy:** the app needs to see key presses to work. It makes no network requests and never records keys. During long dictation it reads your dictated text from the clipboard to join it up, and keeps it only in memory. It logs its status, a summary of each locked dictation (how long it was locked and listening, and how many restarts), when quick write pastes (never the text), and how long before a restart you last clicked or pressed a key (never which key), to `~/Library/Logs/quick-write-handsfree.log`.
-- **Rebuilding:** macOS ties the Accessibility permission to the exact build. After a rebuild, run `tccutil reset Accessibility local.quick-write-handsfree`, reopen the app, and allow it again. To avoid that, build with your own signing certificate: `SIGN_ID="Apple Development" ./build.sh`.
+- **Privacy:** the app needs to see key presses to work. It makes no network requests and never records keys. It reads Claude's settings file, but uses only the two quick write settings in it. During long dictation it reads your dictated text from the clipboard to join it up, and keeps it only in memory. It logs its status, a summary of each locked dictation (how long it was locked and listening, and how many restarts), when quick write pastes (never the text), and how long before a restart you last clicked or pressed a key (never which key), to `~/Library/Logs/quick-write-handsfree.log`.
+- **Rebuilding:** macOS ties the Accessibility permission to the exact build. After a rebuild, run `tccutil reset Accessibility local.quick-write-handsfree`, reopen the app, and allow it again. To avoid that, build with your own signing certificate: `SIGN_ID="Apple Development" ./build.sh`. Add `SKIP_TESTS=1` to build without running the tests.
 - **Other keys:** only Fn is supported for now.
 
 ## Code layout

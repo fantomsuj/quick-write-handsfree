@@ -29,7 +29,7 @@ extension Glyph {
     /// The waveform is only for when Claude's microphone is on.
     init(_ status: Status) {
         switch status {
-        case .needsPermission, .stopped: self = .attention
+        case .needsPermission, .notSetUp, .stopped: self = .attention
         case .claudeClosed, .ready: self = .ready
         case .starting, .restarting, .finishing: self = .notListening
         case .listening: self = .listening
