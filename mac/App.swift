@@ -9,7 +9,7 @@ final class App: NSObject, NSApplicationDelegate {
     private var session: Session?
     private let delivery = Delivery()
     private var menuBar: MenuBar!
-    private var stopPanel: StopPanel!
+    private let timerPanel = TimerPanel()
     private let lockSound = NSSound(named: "Tink")
 
     private var tap: CFMachPort?, mouseTap: CFMachPort?
@@ -24,7 +24,6 @@ final class App: NSObject, NSApplicationDelegate {
         menuBar = MenuBar()
         menuBar.onClose = { self.problem = nil; self.refresh() }   // seen, so stop showing it
         menuBar.onOption = { self.showPanel() }
-        stopPanel = StopPanel { self.end(.finished) }
         lockSound?.volume = 0.4
         let key = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
         _ = AXIsProcessTrustedWithOptions([key: true] as CFDictionary)
@@ -66,7 +65,9 @@ final class App: NSObject, NSApplicationDelegate {
     }
 
     private func showPanel() {
-        if latch.latched, Option.stopPanel.isOn, let status { stopPanel.show(status.text) } else { stopPanel.hide() }
+        guard latch.latched, Option.timerPanel.isOn, let status, let session else { return timerPanel.hide() }
+        // The time stands for "listening", so anything else is spelled out.
+        timerPanel.show(status == .listening ? session.clock : status.text, Glyph(status))
     }
 
     // MARK: Dictation
@@ -75,7 +76,7 @@ final class App: NSObject, NSApplicationDelegate {
         if Option.lockSound.isOn { lockSound?.stop(); lockSound?.play() }
         problem = nil
         relay = Relay(at: now, stretch: QuickWrite.stretch)
-        session = Session(at: now)
+        session = Session(at: latch.pressedAt)   // counts what you said while holding Fn, before Space
         micOn = QuickWrite.micOn
         lastInput = [:]
         delivery.locked()
@@ -128,6 +129,7 @@ final class App: NSObject, NSApplicationDelegate {
             }
         } else if !delivery.isWaiting { ticker?.invalidate() }
         refresh()
+        showPanel()
     }
 
     private var recentInput: String {
@@ -203,10 +205,9 @@ final class App: NSObject, NSApplicationDelegate {
             let others: CGEventFlags = [.maskCommand, .maskControl, .maskAlternate, .maskShift]
             verdict = latch.spaceDown(canLatch: QuickWrite.claudeOpen, otherModifiers: !e.flags.isDisjoint(with: others))
         case (.keyUp, spaceKey): verdict = latch.spaceUp()
-        case (.keyDown, escKey) where latch.latched && !latch.fnHeld, (.keyUp, escKey) where latch.latched && !latch.fnHeld:
-            if QuickWrite.sendPastQuickWrite(e) { verdict = .swallow }
         case (.keyDown, escKey) where latch.latched:
-            // Fn+Esc: let quick write see Esc first, then the release.
+            // Let quick write see Esc first, then the release. Fn should look held until then.
+            e.flags.insert(.maskSecondaryFn)
             latch.otherKeyDown()
             DispatchQueue.main.async { self.end(.cancelled) }
         case (.keyDown, _): latch.otherKeyDown()

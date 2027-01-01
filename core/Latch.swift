@@ -13,7 +13,7 @@ struct Latch {
     private var chorded = false
     private var secondPress = false
     private var eatingSpace = false
-    private var pressedAt = 0.0
+    private(set) var pressedAt = 0.0
     private var tapEndedAt: Double?
     private var tapLockedAt: Double?   // when a double-tap locked, so an extra tap right after it is ignored
 

@@ -13,7 +13,7 @@ final class MenuBar: NSObject, NSMenuDelegate {
         menu.delegate = self
         menu.addItem(line)
         menu.addItem(.separator())
-        for s in ["Double-tap Fn, or hold Fn and press Space, to lock", "Press Fn once to finish, Fn+Esc to cancel"] {
+        for s in ["Double-tap Fn, or hold Fn and press Space, to lock", "Press Fn once to finish, Esc to cancel"] {
             menu.addItem(withTitle: s, action: nil, keyEquivalent: "")
         }
         menu.addItem(.separator())

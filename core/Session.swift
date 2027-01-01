@@ -25,6 +25,12 @@ struct Session {
         last = t
     }
 
+    /// How long you've been heard, such as 0:07 or 1:02:30.
+    var clock: String {
+        let s = Int(listened)
+        return s < 3600 ? String(format: "%d:%02d", s / 60, s % 60) : String(format: "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60)
+    }
+
     /// What to tell the user, or nil if the dictation ended normally.
     func problem(_ end: End, at t: Double) -> String? {
         switch end {

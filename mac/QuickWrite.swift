@@ -60,13 +60,6 @@ enum QuickWrite {
         if e.getIntegerValueField(.keyboardEventKeycode) != capsKey { e.setIntegerValueField(.keyboardEventKeycode, value: fnKey) }
     }
 
-    /// Quick write cancels on Esc, so hand a plain Esc straight to the app in front. Returns whether it was sent.
-    static func sendPastQuickWrite(_ e: CGEvent) -> Bool {
-        guard let front = NSWorkspace.shared.frontmostApplication, let copy = e.copy() else { return false }
-        copy.postToPid(front.processIdentifier)
-        return true
-    }
-
     static func send(_ e: CGEvent) {
         e.setIntegerValueField(.eventSourceUserData, value: ownEvent)
         e.post(tap: .cgSessionEventTap)
