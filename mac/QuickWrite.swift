@@ -28,6 +28,13 @@ enum QuickWrite {
     /// The only sign that quick write is listening. Claude using the microphone for something else looks the same.
     static var micOn: Bool { isRecording(bundlePrefix: claudeID) }
 
+    static var claudePID: pid_t? {
+        NSRunningApplication.runningApplications(withBundleIdentifier: claudeID).first { !$0.isTerminated }?.processIdentifier
+    }
+
+    /// The kind of window quick write shows its live words in. Nothing else in Claude uses it.
+    static let panelSubrole = kAXSystemDialogSubrole
+
     static func isOwn(_ e: CGEvent) -> Bool { e.getIntegerValueField(.eventSourceUserData) == ownEvent }
 
     /// Quick write inserts text by sending Cmd+V from Claude's own process.
@@ -58,6 +65,17 @@ enum QuickWrite {
     static func disguiseModifier(_ e: CGEvent) {
         e.flags.insert(.maskSecondaryFn)
         if e.getIntegerValueField(.keyboardEventKeycode) != capsKey { e.setIntegerValueField(.keyboardEventKeycode, value: fnKey) }
+    }
+
+    /// Goes straight to the app in front. Quick write would take a key press it can see as a reason to stop.
+    static func paste() {
+        guard let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier else { return }
+        for down in [true, false] {
+            guard let e = CGEvent(keyboardEventSource: nil, virtualKey: 9, keyDown: down) else { return }   // V
+            e.flags = .maskCommand
+            e.setIntegerValueField(.eventSourceUserData, value: ownEvent)
+            e.postToPid(pid)
+        }
     }
 
     static func send(_ e: CGEvent) {

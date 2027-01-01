@@ -176,5 +176,40 @@ check("setup: another key is a problem", setup(#"{"preferences":{"sableOtterEnab
 check("setup: no saved key means Right Command", setup(#"{"preferences":{"sableOtterEnabled":true}}"#)?.contains("Fn") == true)
 check("setup: turned off is a problem", setup(#"{"preferences":{"sableOtterEnabled":false,"sableOtterDictateHold":"fn"}}"#)?.contains("Dictate anywhere") == true)
 check("setup: no warning when unsure", setup("{}") == nil && setup("not json") == nil && setup(#"{"preferences":{"sableOtterDictateHold":5}}"#) == nil)
+
+/// Shows a talk the way quick write does: a word at a time, only the last 30.
+func watch(_ said: [String], every: Int = 1) -> LiveWords {
+    var w = LiveWords()
+    for n in stride(from: 1, through: said.count, by: every) { w.see(said[..<n].suffix(30).joined(separator: " ")) }
+    w.see(said.suffix(30).joined(separator: " "))
+    return w
+}
+let talk = (0..<200).map { "word\($0)" }
+check("live words: short talk", watch(Array(talk[..<12])).words == Array(talk[..<12]))
+check("live words: 29, 30 and 31 words", [29, 30, 31].allSatisfy { watch(Array(talk[..<$0])).words == Array(talk[..<$0]) })
+check("live words: long talk is rebuilt from its last 30 words", watch(talk).words == talk)
+check("live words: still right when several words arrive at once", watch(talk, every: 7).words == talk)
+let common = (0..<150).map { ["the", "cat", "and", "the", "dog", "x\($0 / 6)"][$0 % 6] }
+check("live words: repeated phrases", watch(common).words == common)
+var w = watch(Array(talk[..<50]))
+w.see((Array(talk[20..<47]) + ["Word47,", "changed", "word49"]).joined(separator: " "))
+check("live words: later wording wins", w.words == Array(talk[..<47]) + ["Word47,", "changed", "word49"])
+w = watch(Array(talk[..<50])); w.see("Working"); w.see(""); w.see("  ")
+check("live words: a status message doesn't wipe them", w.words == Array(talk[..<50]))
+w = watch(Array(talk[..<12])); w.see("Working")
+check("live words: nor in a short talk", w.words == Array(talk[..<12]))
+w = watch(Array(talk[..<50])); w.see(talk[100..<130].joined(separator: " "))
+check("live words: nothing in common keeps both", w.words == Array(talk[..<50]) + Array(talk[100..<130]))
+
+var r = Relay(at: 0, stretch: 10)
+_ = r.tick(1, micOn: true); _ = r.tick(11, micOn: true)
+check("relay: waits while the last text is pending", r.tick(11.5, micOn: false, textPending: true) == .none && r.phase == .stopping)
+check("relay: goes on once it has arrived", r.tick(12, micOn: false) == .none && r.phase == .settling && r.tick(12.3, micOn: false) == .press)
+r = Relay(at: 0, stretch: 10); _ = r.tick(1, micOn: true); _ = r.tick(11, micOn: true); _ = r.tick(15, micOn: false, textPending: true)
+check("relay: doesn't wait forever", r.phase == .settling)
+
+check("notice: counts words", Notice.kept(words: 1).text.contains("1 word,") && Notice.kept(words: 23).text.contains("23 words,"))
+check("notice: says how many were joined", Notice.joined(parts: 3).text.contains("3 dictations"))
+check("notice: waiting parts", Notice.waiting(0) == nil && Notice.waiting(1) == "+ 1 earlier part" && Notice.waiting(2) == "+ 2 earlier parts")
 print(failed == 0 ? "all passed" : "\(failed) failed")
 exit(failed == 0 ? 0 : 1)

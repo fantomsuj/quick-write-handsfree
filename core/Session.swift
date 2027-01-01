@@ -16,7 +16,7 @@ struct Session {
     private(set) var listened = 0.0   // seconds the microphone was on
     private(set) var heard = false
     private var last: Double
-    var scheduledRestarts = 0, earlyRestarts = 0, heldBack = 0
+    var scheduledRestarts = 0, earlyRestarts = 0, heldBack = 0, rescued = 0
 
     init(at t: Double) { startedAt = t; last = t }
 
@@ -43,7 +43,7 @@ struct Session {
     }
 
     func summary(_ end: End, at t: Double) -> String {
-        String(format: "session ended (%@): locked %.1fs, listening %.1fs, restarts %d scheduled %d early, stretches held back %d",
-               end.rawValue, t - startedAt, listened, scheduledRestarts, earlyRestarts, heldBack)
+        String(format: "session ended (%@): locked %.1fs, listening %.1fs, restarts %d scheduled %d early, stretches held back %d, rescued %d",
+               end.rawValue, t - startedAt, listened, scheduledRestarts, earlyRestarts, heldBack, rescued)
     }
 }
