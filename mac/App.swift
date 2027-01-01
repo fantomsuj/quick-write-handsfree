@@ -10,6 +10,7 @@ final class App: NSObject, NSApplicationDelegate {
     private let delivery = Delivery()
     private var menuBar: MenuBar!
     private let timerPanel = TimerPanel()
+    private let livePanel = LivePanel()
     private let lockSound = NSSound(named: "Tink")
 
     private var tap: CFMachPort?, mouseTap: CFMachPort?
@@ -17,6 +18,9 @@ final class App: NSObject, NSApplicationDelegate {
     private var lastInput: [String: Double] = [:]   // when each kind of input last happened, for the log
 
     private var micOn = false
+    private var live = LiveWords(), stretch = 0   // the words of this stretch, and its number
+    private var panelShowing = false
+    private var notice: Notice?, noticeUntil = 0.0
     private var problem: String?, setup: String?
     private var status: Status?
 
@@ -24,6 +28,8 @@ final class App: NSObject, NSApplicationDelegate {
         menuBar = MenuBar()
         menuBar.onClose = { self.problem = nil; self.refresh() }   // seen, so stop showing it
         menuBar.onOption = { self.showPanel() }
+        menuBar.lastDictation = { self.delivery.last }
+        menuBar.onCopyLast = { self.delivery.copyLast() }
         lockSound?.volume = 0.4
         let key = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
         _ = AXIsProcessTrustedWithOptions([key: true] as CFDictionary)
@@ -65,9 +71,20 @@ final class App: NSObject, NSApplicationDelegate {
     }
 
     private func showPanel() {
-        guard latch.latched, Option.timerPanel.isOn, let status, let session else { return timerPanel.hide() }
+        let message = now < noticeUntil ? notice?.text : nil
+        guard Option.timerPanel.isOn, let status, latch.latched || message != nil else { return timerPanel.hide() }
+        guard latch.latched, let session else { return timerPanel.show(message ?? "", Glyph(status), note: nil, hints: false) }
         // The time stands for "listening", so anything else is spelled out.
-        timerPanel.show(status == .listening ? session.clock : status.text, Glyph(status))
+        timerPanel.show(status == .listening ? session.clock : status.text, Glyph(status),
+                        note: message ?? Notice.waiting(delivery.parts), hints: true)
+    }
+
+    private func say(_ n: Notice) {
+        notice = n
+        noticeUntil = now + 4
+        showPanel()
+        // The ticker stops when dictation ends, so the panel needs its own way to go.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4.1) { self.showPanel() }
     }
 
     // MARK: Dictation
@@ -79,7 +96,9 @@ final class App: NSObject, NSApplicationDelegate {
         session = Session(at: latch.pressedAt)   // counts what you said while holding Fn, before Space
         micOn = QuickWrite.micOn
         lastInput = [:]
+        noticeUntil = 0
         delivery.locked()
+        newStretch()
         holder = repeating(0.01) { if self.relay?.wantsFn == true { QuickWrite.keepFnHeld() } }
         ticker?.invalidate()
         ticker = repeating(0.1) { self.tick() }
@@ -95,7 +114,11 @@ final class App: NSObject, NSApplicationDelegate {
 
     private func ended(_ why: Session.End) {
         holder?.invalidate()
+        // Quick write may have stopped a moment ago, or is about to without delivering anything. Esc means the words aren't wanted.
+        let dropped = why == .finished ? relay?.phase == .listening && !QuickWrite.micOn : why != .cancelled && why != .quit
+        if dropped && relay?.wantsFn == true { rescue() }
         relay = nil
+        let parts = delivery.parts
         if let mouseTap { CGEvent.tapEnable(tap: mouseTap, enable: false) }
         if let session {
             log(session.summary(why, at: now))
@@ -103,9 +126,10 @@ final class App: NSObject, NSApplicationDelegate {
         }
         session = nil
         if problem != nil && why != .screenLocked && why != .slept { NSSound.beep() }
-        delivery.ended(why, now)
+        delivery.ended(why, live: live.text, now)
         if !delivery.isWaiting { ticker?.invalidate() }
         refresh()
+        if parts > 0 { say(why == .finished ? .joined(parts: parts + (live.words.isEmpty ? 0 : 1)) : .leftOnClipboard) }
     }
 
     private func tick() {
@@ -113,7 +137,8 @@ final class App: NSObject, NSApplicationDelegate {
         session?.tick(now, listening: micOn && relay?.wantsFn == true)
         if delivery.tick(now, micOn: micOn) { session?.heldBack += 1 }
         if latch.latched {
-            switch relay?.tick(now, micOn: micOn) {
+            lookAtWords()
+            switch relay?.tick(now, micOn: micOn, textPending: panelShowing && !delivery.arrived) {
             case .release:
                 if relay?.phase == .stopping {
                     session?.scheduledRestarts += 1
@@ -121,15 +146,47 @@ final class App: NSObject, NSApplicationDelegate {
                 } else {
                     session?.earlyRestarts += 1
                     log("restarting, quick write stopped early; \(recentInput)")
+                    say(rescue())
                 }
                 QuickWrite.sendFn(down: false)
-            case .press: QuickWrite.sendFn(down: true)
+            case .press:
+                // Still not delivered after the longest wait: starting again makes quick write drop it.
+                if panelShowing && !delivery.arrived && !live.words.isEmpty { say(rescue()) }
+                newStretch()
+                QuickWrite.sendFn(down: true)
             case .giveUp: end(.gaveUp)
             default: break
             }
         } else if !delivery.isWaiting { ticker?.invalidate() }
         refresh()
         showPanel()
+    }
+
+    private func newStretch() {
+        stretch += 1
+        live = LiveWords()
+        panelShowing = false
+        delivery.stretchStarted()
+    }
+
+    private func lookAtWords() {
+        let n = stretch
+        livePanel.look { look in
+            guard n == self.stretch, self.latch.latched else { return }
+            self.panelShowing = look.showing
+            if self.relay?.wantsFn == true, let words = look.words { self.live.see(words) }
+        }
+    }
+
+    /// Keeps the words of a stretch quick write threw away.
+    @discardableResult private func rescue() -> Notice {
+        let count = live.words.count
+        guard count > 0 else { return .nothingKept }
+        delivery.rescue(live.text)
+        live = LiveWords()
+        session?.rescued += 1
+        log("kept \(count) words of a stretch that stopped early")
+        return .kept(words: count)
     }
 
     private var recentInput: String {

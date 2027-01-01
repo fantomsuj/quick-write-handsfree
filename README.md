@@ -14,7 +14,9 @@ Holding Fn to talk still works as usual.
 
 While dictation is locked on, you can switch apps, type, click, and use Fn shortcuts. It keeps listening until you press Fn by itself, or press Esc. It also stops if the screen locks or the Mac goes to sleep.
 
-A small panel at the top of the screen shows how long you've been heard, and a quiet sound plays when dictation locks. You can turn off the sound and the panel in the app's menu.
+A small panel at the top of the screen shows how long you've been heard and which keys finish and cancel, and a quiet sound plays when dictation locks. You can turn off the sound and the panel in the app's menu.
+
+If quick write stops early, such as when you click into another app, the app restarts it and keeps the words you'd already said. The panel tells you how many it kept, and when you finish, everything is joined into one text. **Copy Last Dictation** in the menu has it too, in case it doesn't land where you wanted.
 
 This is an unofficial project, not affiliated with Anthropic. A Claude update could break it, or make it unnecessary.
 
@@ -89,17 +91,20 @@ When you lock dictation, the app holds back the Fn key's release, so quick write
 
 Quick write stops by itself after two minutes. To keep going, the app finishes the current stretch at 1:50 and starts a new one. It checks whether Claude is using the microphone to know when to restart, and also restarts if quick write stops early. It holds back each stretch's paste and pastes everything together at the end.
 
+When quick write stops early, it throws away what you said instead of pasting it. So while you talk, the app reads the live words in quick write's own panel, using the Accessibility permission it already has. The panel shows only the last 30 words, so the app works out the rest from how each look overlaps the one before. After a planned restart, it waits for quick write to deliver the text before starting again, because starting too soon makes quick write drop it.
+
 Typing and mouse movement make macOS forget that Fn is held, so while dictation is locked the app keeps setting that state again. Quick write also stops when another modifier key changes, so ⌘, Shift, Option and Control events are labelled as Fn events while locked. Apps still see which modifiers are down, but shortcuts that depend on tapping a modifier by itself may not work until you finish.
 
 ## Good to know
 
-- **Long dictation arrives as one text:** it's pasted wherever your cursor is when you press Fn, and also stays on your clipboard. If you cancel, the screen locks, or the Mac goes to sleep, the stretches already finished are left on the clipboard.
+- **Long dictation arrives as one text:** it's pasted wherever your cursor is when you press Fn. Quick write may add the last part separately, right after it. If you cancel, the screen locks, or the Mac goes to sleep, the stretches already finished are left on the clipboard.
 - **Not fully tested:** joining long dictation into one text hasn't been confirmed in everyday use yet. If yours arrives in pieces, please open an issue.
 - **Exceptions:** quick write types straight into some apps instead of pasting. The app can't hold that text back, so there it arrives a stretch at a time.
-- **Restart gap:** you can lose a word or two during a restart.
+- **Restart gap:** you can lose a word or two during a restart, including the last word or so before an interruption.
+- **Words kept after an interruption:** these are quick write's live words, so they skip its final clean-up. This needs live words turned on in Claude's quick write settings, as they are by default.
 - **It keeps listening:** dictation stays on until you stop it. Audio goes to Claude the whole time, as with any quick write dictation.
 - **Esc:** while locked, Esc always cancels dictation, even if you meant it for the app in front. That app may get the Esc too.
-- **Privacy:** the app needs to see key presses to work. It makes no network requests and never records keys. It reads Claude's settings file, but uses only the two quick write settings in it. During long dictation it reads your dictated text from the clipboard to join it up, and keeps it only in memory. It logs its status, a summary of each locked dictation (how long it was locked and listening, and how many restarts), when quick write pastes (never the text), and how long before a restart you last clicked or pressed a key (never which key), to `~/Library/Logs/quick-write-handsfree.log`.
+- **Privacy:** the app needs to see key presses to work. It makes no network requests and never records keys. It reads Claude's settings file, but uses only the two quick write settings in it. While dictation is locked it reads your words from quick write's panel, and from the clipboard during long dictation, to join them up. It keeps them, and your last dictation for the menu, only in memory. It logs its status, a summary of each locked dictation (how long it was locked and listening, how many restarts, and how many words were kept), when quick write pastes (never the text), and how long before a restart you last clicked or pressed a key (never which key), to `~/Library/Logs/quick-write-handsfree.log`.
 - **Rebuilding:** macOS ties the Accessibility permission to the exact build. After a rebuild, run `tccutil reset Accessibility local.quick-write-handsfree`, reopen the app, and allow it again. To avoid that, build with your own signing certificate: `SIGN_ID="Apple Development" ./build.sh`. Add `SKIP_TESTS=1` to build without running the tests.
 - **Other keys:** only Fn is supported for now.
 
@@ -108,6 +113,7 @@ Typing and mouse movement make macOS forget that Fn is held, so while dictation 
 - `core/` decides things and makes no system calls, so `test/` can cover it. `Status.swift` turns facts into the status, and is the only way to get one.
 - `mac/QuickWrite.swift` holds what the app assumes about how quick write behaves. If a Claude update breaks something, start there.
 - `mac/Delivery.swift`, `core/Relay.swift` and `core/Pieces.swift` are what take dictation past two minutes.
+- `mac/LivePanel.swift` and `core/LiveWords.swift` keep your words when quick write stops early.
 - `mac/App.swift` connects them, and `icon/` draws the app icon.
 - `release.sh` makes the signed and notarized `.dmg`. It needs a Developer ID certificate.
 

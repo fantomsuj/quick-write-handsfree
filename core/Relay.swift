@@ -23,7 +23,8 @@ struct Relay {
     /// Whether quick write should currently think Fn is down.
     var wantsFn: Bool { phase == .starting || phase == .listening }
 
-    mutating func tick(_ t: Double, micOn: Bool) -> Action {
+    /// `textPending`: quick write is still working on the stretch that just ended. Starting again now would make it drop that text.
+    mutating func tick(_ t: Double, micOn: Bool, textPending: Bool = false) -> Action {
         if micOn { micSeenAt = t }
         switch phase {
         case .starting:
@@ -39,7 +40,7 @@ struct Relay {
             }
             if t - since >= stretch { failures = 0; enter(.stopping, t); return .release }
         case .stopping:
-            if !micOn || t - since >= Self.stopWait { enter(.settling, t) }
+            if (!micOn && !textPending) || t - since >= Self.stopWait { enter(.settling, t) }
         case .settling:
             if t - since >= Self.settle { enter(.starting, t); return .press }
         }
