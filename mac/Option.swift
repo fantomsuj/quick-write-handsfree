@@ -2,12 +2,12 @@ import Foundation
 
 /// The choices in the menu. Both start on.
 enum Option: String, CaseIterable {
-    case lockSound, stopPanel
+    case lockSound, timerPanel
 
     var title: String {
         switch self {
         case .lockSound: "Play a Sound When Locked"
-        case .stopPanel: "Show Stop Button While Locked"
+        case .timerPanel: "Show Timer While Locked"
         }
     }
 
